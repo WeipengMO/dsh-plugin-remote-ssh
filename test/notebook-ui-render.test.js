@@ -27,7 +27,7 @@ function setup() {
   }
   const context = { h, React: { Fragment: 'fragment' }, DOMParser: TableOnlyParser,
     TextDecoder, console };
-  vm.runInNewContext(ui + '\n globalThis.__viewer = { notebookOutputs, notebookCode, notebookPlainTable, NotebookDocument };',
+  vm.runInNewContext(ui + '\n globalThis.__viewer = { notebookOutputs, notebookCode, notebookPlainTable, notebookMarkdown, NotebookDocument, NotebookFileBody };',
     context, { filename: 'src/notebook-ui.js' });
   return { viewer: context.__viewer, markup: () => sanitizedMarkup };
 }
@@ -129,4 +129,69 @@ test('execution counter sits above the full-width source; gutter stays compact o
   assert.match(css, /\.rss-nb-cell-label\s*\{[^}]*text-align:left/);
   assert.match(css, /\.rss-nb-line-number\s*\{[^}]*min-width:max\(32px,5ch\)/);
   assert.doesNotMatch(css, /rss-nb-cell-grid|grid-template-columns:65px/);
+});
+
+test('Notebook typography follows resolved host font roles and scales, with legacy fallbacks', () => {
+  const preview = css.slice(css.indexOf('/* These rules are scoped'));
+  const rule = selector => {
+    const start = preview.indexOf(selector + ' {');
+    assert.notEqual(start, -1, selector);
+    return preview.slice(start, preview.indexOf('}', start));
+  };
+  const theme = rule('.rss-nb-document,.rss-nb-status');
+  for (const token of ['--dsw-font-family', '--ds-font-family-code', '--dsh-content-font-size',
+    '--dsh-code-font-size', '--dsh-content-font-size-secondary']) {
+    assert.ok(theme.includes('var(' + token + ','), token);
+  }
+  for (const [selector, token] of [
+    ['.rss-nb-markdown', '--dsw-font-markdown-base'],
+    ['.rss-nb-h1', '--dsw-font-markdown-h1'],
+    ['.rss-nb-h2', '--dsw-font-markdown-h2'],
+    ['.rss-nb-h3', '--dsw-font-markdown-h3'],
+    ['.rss-nb-h4,.rss-nb-h5,.rss-nb-h6', '--dsw-font-markdown-h4'],
+    ['.rss-nb-markdown code', '--dsw-font-markdown-code'],
+    ['.rss-nb-md-code', '--dsw-font-markdown-code-block'],
+    ['.rss-nb-code-lines', '--dsw-font-markdown-code-block'],
+    ['.rss-nb-cell-label', '--dsw-font-markdown-code-block-small'],
+    ['.rss-nb-output,.rss-nb-stream,.rss-nb-error', '--dsw-font-markdown-code-block'],
+    ['.rss-nb-dataframe', '--dsw-font-markdown-table'],
+    ['.rss-nb-dataframe th', '--dsw-font-markdown-table-head'],
+  ]) assert.ok(rule(selector).includes('var(' + token + ','), selector);
+  assert.match(rule('.rss-nb-document-title'), /font-family:var\(--nb-font-text\)/);
+  assert.match(rule('.rss-nb-markdown p'), /line-height:inherit/);
+  const mobile = preview.slice(preview.indexOf('@media (max-width:680px)'));
+  assert.doesNotMatch(mobile, /font(?:-size|-family)?:/);
+  assert.doesNotMatch(preview, /font:\s*\d+px|font-size:\s*\d+px|font-family:\s*ui-monospace/);
+});
+
+test('Notebook palette follows host semantics and light/dark syntax tokens', () => {
+  const preview = css.slice(css.indexOf('/* These rules are scoped'));
+  for (const token of ['--dsw-alias-border-l2', '--dsw-alias-markdown-code-block',
+    '--dsw-alias-label-primary', '--dsw-alias-label-secondary', '--dsw-alias-state-business-primary',
+    '--dsw-alias-state-error-primary', '--dsw-focus-ring-color',
+    '--shiki-token-keyword', '--shiki-token-string', '--shiki-token-comment',
+    '--shiki-token-constant', '--shiki-token-function']) {
+    assert.ok(preview.includes('var(' + token + ','), token);
+  }
+  assert.match(preview, /body\[data-ds-dark-theme\] :is\(\.rss-nb-document,\.rss-nb-status\)/);
+  for (const [kind, variable] of [['keyword','keyword'], ['string','string'], ['comment','comment'], ['number','number']]) {
+    assert.ok(preview.includes('.rss-nb-token-' + kind + ' {color:var(--nb-' + variable + ')'));
+  }
+  assert.match(preview, /\.rss-nb-token-function,\.rss-nb-token-builtin \{color:var\(--nb-function\)/);
+  assert.match(preview, /\.rss-nb-error \{color:var\(--nb-error\)/);
+  assert.match(preview, /\.rss-nb-alert \{color:var\(--nb-error\)/);
+});
+
+test('unfinished Markdown fences and standalone loading/error states are themed', () => {
+  const { viewer } = setup();
+  const fence = String.fromCharCode(96, 96, 96);
+  for (const source of [fence + '\nprint(1)\n' + fence, fence + '\nprint(1)']) {
+    assert.ok(nodes(viewer.notebookMarkdown(source)).some(n => n.type === 'pre' && n.props.className === 'rss-nb-md-code'));
+  }
+  const loading = viewer.NotebookFileBody({});
+  const invalid = viewer.NotebookFileBody({content:{kind:'bytes',data:new TextEncoder().encode('{}')}});
+  const oversized = viewer.NotebookFileBody({content:{kind:'bytes',data:{byteLength:12*1024*1024+1}}});
+  for (const state of [loading, invalid, oversized]) {
+    assert.match(state.props.className, /\brss-nb-status\b/);
+  }
 });

@@ -63,7 +63,7 @@
         } else if (!line.trim()) flush();
         else pending.push(line.trim());
       }
-      if (fence !== null) blocks.push(h('pre', { key: blocks.length }, fence.join('\n')));
+      if (fence !== null) blocks.push(h('pre', { key: blocks.length, className: 'rss-nb-md-code' }, fence.join('\n')));
       flush();
       return blocks;
     }
@@ -233,17 +233,17 @@
       const content = props && props.content;
       const data = content && content.kind === 'bytes' ? content.data : undefined;
       if (data === undefined) {
-        return h('div', { className: 'rss-nb-muted', role: 'status' }, '正在读取 Notebook…');
+        return h('div', { className: 'rss-nb-status rss-nb-muted', role: 'status' }, '正在读取 Notebook…');
       }
       if (data.byteLength > NOTEBOOK_LIMIT) {
-        return h('div', { className: 'rss-nb-alert', role: 'alert' }, 'Notebook 超过 12 MiB 预览限制。');
+        return h('div', { className: 'rss-nb-status rss-nb-alert', role: 'alert' }, 'Notebook 超过 12 MiB 预览限制。');
       }
       let notebook;
       try {
         const text = new TextDecoder('utf-8').decode(data);
         notebook = parseNotebook(JSON.parse(text));
       } catch (e) {
-        return h('div', { className: 'rss-nb-alert', role: 'alert' },
+        return h('div', { className: 'rss-nb-status rss-nb-alert', role: 'alert' },
           '无法预览 Notebook：' + (e && e.message ? e.message : String(e)));
       }
       return h(NotebookDocument, { notebook, filename: notebookFilename(props && props.resourceAddress) });
