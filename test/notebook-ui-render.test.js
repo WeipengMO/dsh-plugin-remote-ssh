@@ -133,8 +133,11 @@ test('execution counter sits above the full-width source; gutter stays compact o
 
 test('Notebook typography follows resolved host font roles and scales, with legacy fallbacks', () => {
   const preview = css.slice(css.indexOf('/* These rules are scoped'));
+  const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const rule = selector => {
-    const start = preview.indexOf(selector + ' {');
+    // Anchor at a rule boundary so a longer selector that ends with this one
+    // (for example `.rss-nb-cell.rss-nb-markdown`) is never matched instead.
+    const start = preview.search(new RegExp('(?:^|\\n)' + escape(selector) + ' \\{'));
     assert.notEqual(start, -1, selector);
     return preview.slice(start, preview.indexOf('}', start));
   };
@@ -194,4 +197,61 @@ test('unfinished Markdown fences and standalone loading/error states are themed'
   for (const state of [loading, invalid, oversized]) {
     assert.match(state.props.className, /\brss-nb-status\b/);
   }
+});
+
+test('inline Markdown renders emphasis, code, links and escapes without leaking markers', () => {
+  const { viewer } = setup();
+  const blocks = viewer.notebookMarkdown(
+    'plain **bold** *italic* _under_ __strong__ ***both*** ~~gone~~ `code` [label](https://x.y) snake_case_name \\*literal\\*');
+  const tree = nodes(blocks);
+  const kinds = tree.map(n => n.type);
+  assert.ok(kinds.includes('strong'));
+  assert.ok(kinds.includes('em'));
+  assert.ok(kinds.includes('del'));
+  assert.ok(kinds.includes('code'));
+  const text = textOf(blocks);
+  for (const secret of ['**', '__', '~~', '`', '\\*', 'https://x.y']) assert.ok(!text.includes(secret), secret);
+  for (const word of ['bold', 'italic', 'under', 'strong', 'both', 'gone', 'code', 'label', 'literal']) {
+    assert.ok(text.includes(word), word);
+  }
+  // CommonMark: intraword underscores stay literal.
+  assert.ok(text.includes('snake_case_name'));
+  // Nested emphasis keeps both marks.
+  const both = tree.find(n => n.type === 'em' && n.children.some(c => c && c.type === 'strong'));
+  assert.ok(both, '***both*** must render em > strong');
+});
+
+test('ordered, nested and task lists render one line per item with markers', () => {
+  const { viewer } = setup();
+  const blocks = viewer.notebookMarkdown('1. first\n2. second\n   - child\n     - grandchild\n- [ ] todo\n- [x] done');
+  const items = nodes(blocks).filter(n => /\brss-nb-listitem\b/.test((n.props || {}).className || ''));
+  assert.equal(items.length, 6);
+  const markers = items.map(item => textOf((item.children || []).find(c => /\brss-nb-li-marker\b/.test((c.props || {}).className || ''))));
+  assert.equal(markers.join('|'), '1.|2.|•|•|☐|☑');
+  const depths = items.map(item => (/\brss-nb-li-(\d)\b/.exec(item.props.className) || [])[1]);
+  assert.equal(depths.join('|'), '0|0|1|2|0|0');
+  // One <p> per item is what keeps numbered lists from collapsing into a line.
+  assert.equal(nodes(blocks).filter(n => n.type === 'p').length, 0);
+  assert.equal(textOf(blocks).replace(/\s+/g, ''), '1.first2.second•child•grandchild☐todo☑done');
+});
+
+test('list continuation lines stay in the same item and paragraphs wrap separately', () => {
+  const { viewer } = setup();
+  const blocks = viewer.notebookMarkdown('- item line\n  continued here\n\nfirst paragraph\nwrapped line\n\nsecond paragraph');
+  const items = nodes(blocks).filter(n => /\brss-nb-listitem\b/.test((n.props || {}).className || ''));
+  assert.equal(items.length, 1);
+  assert.equal(textOf(items[0]).replace(/^•/, '').trim(), 'item line continued here');
+  const paragraphs = nodes(blocks).filter(n => n.type === 'p');
+  assert.equal(paragraphs.length, 2);
+  assert.equal(textOf(paragraphs[0]).replace(/\s+/g, ' '), 'first paragraph wrapped line');
+});
+
+test('hard breaks in Markdown render as <br> and block quotes keep inner blocks', () => {
+  const { viewer } = setup();
+  const breaks = nodes(viewer.notebookMarkdown('one  \ntwo\\\nthree')).filter(n => n.type === 'br');
+  assert.equal(breaks.length, 2);
+  const quote = viewer.notebookMarkdown('> quote **bold**\n> - item')[0];
+  assert.equal(quote.type, 'blockquote');
+  assert.ok(nodes(quote).some(n => n.type === 'strong'));
+  assert.ok(nodes(quote).some(n => /\brss-nb-listitem\b/.test((n.props || {}).className || '')));
 });

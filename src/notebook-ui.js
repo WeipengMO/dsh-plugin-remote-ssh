@@ -12,59 +12,168 @@
       }
       return value;
     }
-    function notebookInlineText(text) {
-      const result = [];
-      const pattern = /(\*\*[^*\n]+\*\*|`[^`\n]+`)/g;
-      let last = 0;
-      let found;
-      while ((found = pattern.exec(text)) !== null) {
-        if (found.index > last) result.push(text.slice(last, found.index));
-        const raw = found[0];
-        result.push(raw.startsWith('**')
-          ? h('strong', { key: found.index }, raw.slice(2, -2))
-          : h('code', { key: found.index }, raw.slice(1, -1)));
-        last = found.index + raw.length;
+    // Inline Markdown: code spans, **bold**/__bold__, *italic*/_italic_,
+    // ***both***, ~~strike~~, [links](url) and backslash escapes. Emphasis is
+    // recursive so "**bold with *italic***" keeps its inner formatting.
+    const NB_ESCAPABLE = '\\`*_{}[]()#+-.!~>';
+    const NB_LIST_ITEM = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/;
+    const NB_BLOCK_START = /^\s{0,3}(?:#{1,6}\s|>|`{3,}|~{3,}|(?:[-*+]|\d{1,9}[.)])\s)|^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/;
+    function notebookWordChar(ch) {
+      return ch !== undefined && /[\p{L}\p{N}_]/u.test(ch);
+    }
+    function notebookEmphasis(source, start, depth) {
+      const ch = source[start];
+      if (ch !== '*' && ch !== '_' && ch !== '~') return null;
+      let run = 1;
+      while (source[start + run] === ch) run++;
+      if (ch === '~' ? run !== 2 : run > 3) return null;
+      const size = ch === '~' ? 2 : run;
+      const open = source.slice(start, start + size);
+      const afterOpen = source[start + size];
+      if (afterOpen === undefined || /\s/.test(afterOpen)) return null;
+      // CommonMark: intraword underscores (snake_case) are never emphasis.
+      if (ch === '_' && notebookWordChar(source[start - 1])) return null;
+      let i = start + size;
+      while (i < source.length) {
+        const close = source.indexOf(open, i);
+        if (close === -1) return null;
+        const before = source[close - 1];
+        const after = source[close + size];
+        const canClose = before !== undefined && !/\s/.test(before) &&
+          (ch !== '_' || !notebookWordChar(after));
+        if (canClose && close > start + size) {
+          const inner = notebookInlineText(source.slice(start + size, close), depth + 1);
+          const node = size === 3
+            ? h('em', { key: start }, h('strong', { key: 'strong', }, inner))
+            : open === '~~' ? h('del', { key: start }, inner)
+              : size === 2 ? h('strong', { key: start }, inner)
+                : h('em', { key: start }, inner);
+          return { node, next: close + size };
+        }
+        i = close + 1;
       }
-      if (last < text.length) result.push(text.slice(last));
+      return null;
+    }
+    function notebookInlineText(text, depth) {
+      const source = typeof text === 'string' ? text : String(text == null ? '' : text);
+      const level = depth || 0;
+      if (level > 6) return [source];
+      const result = [];
+      let i = 0;
+      while (i < source.length) {
+        const rest = source.slice(i);
+        const ch = rest[0];
+        if (ch === '\\' && rest.length > 1 && NB_ESCAPABLE.includes(rest[1])) {
+          result.push(rest[1]);
+          i += 2;
+          continue;
+        }
+        if (ch === '`') {
+          const run = /^`+/.exec(rest)[0];
+          const close = source.indexOf(run, i + run.length);
+          if (close !== -1) {
+            result.push(h('code', { key: 'code' + i }, source.slice(i + run.length, close).trim()));
+            i = close + run.length;
+            continue;
+          }
+        }
+        if (ch === '[' || (ch === '!' && rest[1] === '[')) {
+          // Links and images render their label as text only: previews must
+          // never navigate or fetch remote resources.
+          const link = /^!?\[([^\]\n]*)\]\(([^)\s]*)(?:\s+["'][^"'\n]*["'])?\)/.exec(rest);
+          if (link) {
+            result.push(...notebookInlineText(link[1] || link[2], level + 1));
+            i += link[0].length;
+            continue;
+          }
+        }
+        if (ch === '*' || ch === '_' || ch === '~') {
+          const emphasis = notebookEmphasis(source, i, level);
+          if (emphasis) { result.push(emphasis.node); i = emphasis.next; continue; }
+        }
+        const special = /[\\`*_~[!]/.exec(source.slice(i + 1));
+        const stop = special ? i + 1 + special.index : source.length;
+        result.push(source.slice(i, stop));
+        i = stop;
+      }
       return result;
     }
     function notebookMarkdown(source) {
-      const lines = source.split(/\r?\n/);
+      const lines = String(source == null ? '' : source).split(/\r?\n/);
       const blocks = [];
-      let fence = null;
-      let pending = [];
-      const flush = () => {
-        if (pending.length) {
-          blocks.push(h('p', { key: blocks.length }, notebookInlineText(pending.join(' '))));
-          pending = [];
+      let i = 0;
+      while (i < lines.length) {
+        const line = lines[i];
+        if (!line.trim()) { i++; continue; }
+        const fence = /^\s{0,3}(`{3,}|~{3,})\s*[^`]*$/.exec(line);
+        if (fence) {
+          const marker = fence[1][0];
+          const close = new RegExp('^\\s{0,3}' + marker + '{' + fence[1].length + ',}\\s*$');
+          const body = [];
+          i++;
+          while (i < lines.length && !close.test(lines[i])) body.push(lines[i++]);
+          if (i < lines.length) i++;
+          blocks.push(h('pre', { key: blocks.length, className: 'rss-nb-md-code' }, body.join('\n')));
+          continue;
         }
-      };
-      for (const line of lines) {
-        if (line.trim().startsWith(String.fromCharCode(96, 96, 96))) {
-          if (fence === null) { flush(); fence = []; }
-          else {
-            blocks.push(h('pre', { key: blocks.length, className: 'rss-nb-md-code' }, fence.join('\n')));
-            fence = null;
+        const head = /^\s{0,3}(#{1,6})\s+(.*?)\s*$/.exec(line);
+        if (head) {
+          blocks.push(h('div', { key: blocks.length, className: 'rss-nb-heading rss-nb-h' + head[1].length },
+            notebookInlineText(head[2].replace(/\s*#+\s*$/, ''))));
+          i++;
+          continue;
+        }
+        if (/^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/.test(line)) {
+          blocks.push(h('hr', { key: blocks.length }));
+          i++;
+          continue;
+        }
+        if (/^\s{0,3}>/.test(line)) {
+          const quoted = [];
+          while (i < lines.length && /^\s{0,3}>/.test(lines[i])) quoted.push(lines[i++].replace(/^\s{0,3}>\s?/, ''));
+          blocks.push(h('blockquote', { key: blocks.length }, notebookMarkdown(quoted.join('\n'))));
+          continue;
+        }
+        if (NB_LIST_ITEM.test(line)) {
+          // One block per item, so every list entry keeps its own line, with
+          // nesting depth, ordered numbers, task boxes and lazy continuation.
+          while (i < lines.length && NB_LIST_ITEM.test(lines[i])) {
+            const item = NB_LIST_ITEM.exec(lines[i]);
+            const indent = item[1].replace(/\t/g, '    ').length;
+            const depth = Math.min(3, Math.floor(indent / 2));
+            let marker = item[2];
+            let content = item[3].trim();
+            const task = /^\[([ xX])\]\s+/.exec(content);
+            if (task) {
+              marker = task[1].toLowerCase() === 'x' ? '\u2611' : '\u2610';
+              content = content.slice(task[0].length);
+            } else if (/^\d/.test(marker)) marker = marker.replace(/[.)]$/, '.');
+            else marker = '\u2022';
+            const buffer = [content];
+            i++;
+            while (i < lines.length && lines[i].trim() && !NB_LIST_ITEM.test(lines[i]) &&
+              !NB_BLOCK_START.test(lines[i]) && /^\s+/.test(lines[i])) {
+              buffer.push(lines[i++].trim());
+            }
+            blocks.push(h('div', { key: blocks.length, className: 'rss-nb-listitem rss-nb-li-' + depth },
+              h('span', { key: 'marker', className: 'rss-nb-li-marker' }, marker),
+              h('span', { key: 'text', className: 'rss-nb-li-text' }, notebookInlineText(buffer.join(' ')))));
           }
           continue;
         }
-        if (fence !== null) { fence.push(line); continue; }
-        const head = line.match(/^(#{1,6})\s+(.+)/);
-        if (head) {
-          flush();
-          blocks.push(h('div', { key: blocks.length, className: 'rss-nb-heading rss-nb-h' + head[1].length },
-            notebookInlineText(head[2])));
-        } else if (/^\s*[-*+]\s+/.test(line)) {
-          flush();
-          blocks.push(h('div', { key: blocks.length, className: 'rss-nb-listitem' }, '\u2022 ', notebookInlineText(line.replace(/^\s*[-*+]\s+/, ''))));
-        } else if (/^\s*>\s?/.test(line)) {
-          flush();
-          blocks.push(h('blockquote', { key: blocks.length }, notebookInlineText(line.replace(/^\s*>\s?/, ''))));
-        } else if (!line.trim()) flush();
-        else pending.push(line.trim());
+        const buffer = [];
+        while (i < lines.length && lines[i].trim() && !NB_BLOCK_START.test(lines[i])) {
+          buffer.push({ text: lines[i].replace(/\\\s*$/, '').trim(), hard: /(?: {2,}|\\)\s*$/.test(lines[i]) });
+          i++;
+        }
+        if (!buffer.length) { i++; continue; }
+        const children = [];
+        buffer.forEach((part, index) => {
+          if (index) children.push(buffer[index - 1].hard ? h('br', { key: 'break' + index }) : ' ');
+          children.push(notebookInlineText(part.text));
+        });
+        blocks.push(h('p', { key: blocks.length }, children));
       }
-      if (fence !== null) blocks.push(h('pre', { key: blocks.length, className: 'rss-nb-md-code' }, fence.join('\n')));
-      flush();
       return blocks;
     }
 

@@ -633,7 +633,18 @@ body[data-ds-dark-theme] :is(.rss-nb-document,.rss-nb-status) {
 .rss-nb-h2 {font:var(--dsw-font-markdown-h2,700 calc(var(--nb-size-text) + 6px)/1.38 var(--nb-font-text))}
 .rss-nb-h3 {font:var(--dsw-font-markdown-h3,700 calc(var(--nb-size-text) + 3px)/1.38 var(--nb-font-text))}
 .rss-nb-h4,.rss-nb-h5,.rss-nb-h6 {font:var(--dsw-font-markdown-h4,600 var(--nb-size-text)/1.38 var(--nb-font-text))}
-.rss-nb-listitem {padding-left:14px;line-height:inherit}
+.rss-nb-listitem {display:flex;gap:8px;align-items:flex-start;line-height:inherit;margin:2px 0}
+.rss-nb-li-marker {flex:none;min-width:1.5em;text-align:right;color:var(--nb-muted)}
+.rss-nb-li-text {flex:1 1 auto;min-width:0}
+.rss-nb-li-1 {margin-left:1.5em}
+.rss-nb-li-2 {margin-left:3em}
+.rss-nb-li-3 {margin-left:4.5em}
+.rss-nb-markdown strong {font-weight:600}
+.rss-nb-markdown em {font-style:italic}
+.rss-nb-markdown del {text-decoration:line-through;color:var(--nb-muted)}
+.rss-nb-markdown hr {border:0;border-top:1px solid var(--nb-border);margin:16px 0}
+.rss-nb-markdown blockquote p:first-child {margin-top:0}
+.rss-nb-markdown blockquote p:last-child {margin-bottom:0}
 .rss-nb-markdown blockquote {border-left:3px solid var(--nb-border);padding-left:12px;margin:10px 0;color:var(--nb-muted)}
 .rss-nb-md-code {padding:12px;border:1px solid var(--nb-border);border-radius:6px;background:var(--nb-subtle);font:var(--dsw-font-markdown-code-block,var(--nb-size-code)/1.55 var(--nb-font-code));overflow-x:auto;white-space:pre}
 .rss-nb-cell-stack {display:flex;flex-direction:column;gap:5px;min-width:0;width:100%}
