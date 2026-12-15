@@ -9,6 +9,7 @@ import { installRemoteSearchShadow } from './remote-search.js';
 import { installShellRouter } from './shell-router.js';
 import { registerManagementTools, registerRemoteBashTool, installRemoteShellScope } from './tools.js';
 import { agentFromCreatedEvent, createNativeHttpHandler, type AgentRef } from './http-api.js';
+import { createRequestRejection } from './browser-auth.js';
 import type { WorkspaceRegistry } from './workspace-registration.js';
 import { installWorkspaceCleanup } from './workspace-cleanup.js';
 import { installNativeTerminalRouter } from './native-terminal-router.js';
@@ -97,8 +98,10 @@ export function apply(ctx: PluginContext, config: Config = {}): void {
   if (!webServer || typeof webServer.register !== 'function') {
     throw new RemoteSshError('SSH_FEATURE_UNSUPPORTED', 'DSH webServer is required for the native left sidebar plugin');
   }
-  const connection = ctx.get('connection') as { requestRejection(req: unknown): number | undefined } | undefined;
-  if (!connection || typeof connection.requestRejection !== 'function') {
+  const connection = ctx.get('connection') as Parameters<typeof createRequestRejection>[0] | undefined;
+  const authentication = ctx.get('connection.authentication') as Parameters<typeof createRequestRejection>[1];
+  const requestRejection = connection ? createRequestRejection(connection, authentication) : undefined;
+  if (!requestRejection) {
     throw new RemoteSshError('SSH_FEATURE_UNSUPPORTED', 'DSH Connection browser session authorization is required');
   }
   const agents = new Map<string, AgentRef>();
@@ -180,7 +183,7 @@ export function apply(ctx: PluginContext, config: Config = {}): void {
     const unregisterHttp = webServer.register({
       kind: 'prefix',
       path: '/api/remote-ssh',
-      handler: createNativeHttpHandler({ manager, workingDirectory: ctx.workingDirectory, agents, previousCwd, workspaceRegistry, requestRejection: request => connection.requestRejection(request) }) as (req: unknown, res: unknown) => Promise<void>,
+      handler: createNativeHttpHandler({ manager, workingDirectory: ctx.workingDirectory, agents, previousCwd, workspaceRegistry, requestRejection }) as (req: unknown, res: unknown) => Promise<void>,
     });
     ctx.logger.info(`remote-ssh: ready (storage ${storageDir})`);
     return () => {

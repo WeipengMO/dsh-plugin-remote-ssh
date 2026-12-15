@@ -6,6 +6,7 @@
 import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { getNotebookManager } from './notebook-runtime.js';
+import { createRequestRejection } from './browser-auth.js';
 
 export const name = 'remote-ssh-notebook';
 export const inject = ['webServer', 'connection'];
@@ -131,9 +132,11 @@ export function apply(ctx: NotebookHost): void {
     | { register(options: { kind: 'prefix'; path: string; handler: (req: IncomingMessage, res: ServerResponse) => Promise<void> }): () => void }
     | undefined;
   const connection = ctx.get('connection') as
-    | { requestRejection(req: IncomingMessage): number | undefined }
+    | Parameters<typeof createRequestRejection>[0]
     | undefined;
-  if (!webServer?.register || !connection?.requestRejection) {
+  const authentication = ctx.get('connection.authentication') as Parameters<typeof createRequestRejection>[1];
+  const requestRejection = connection ? createRequestRejection(connection, authentication) : undefined;
+  if (!webServer?.register || !requestRejection) {
     throw failure(501, 'Notebook Viewer requires DSH webServer and signed-cookie connection services');
   }
   ctx.effect(() => {
@@ -142,7 +145,7 @@ export function apply(ctx: NotebookHost): void {
       path: PREFIX,
       handler: createNotebookHttpHandler({
         manager: getNotebookManager,
-        requestRejection: req => connection.requestRejection(req),
+        requestRejection,
       }),
     });
     ctx.logger.info('remote-ssh-notebook: read-only SFTP notebook preview enabled');

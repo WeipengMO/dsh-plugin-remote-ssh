@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.2.0-notebook.6 — 2026-12-15
+
+### Fixed
+- DSH 0.3 removed `connection.requestRejection`; browser-session admission now bridges to the `connection.authentication` provider registry (with `connection.admit` and the legacy call as fallbacks), so the sidebar, Notebook Viewer and management routes load again.
+
 ## v1.2.0 — 2026-11-17
 
 ### Added

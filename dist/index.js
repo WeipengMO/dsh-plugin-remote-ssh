@@ -9,6 +9,7 @@ import { installRemoteSearchShadow } from './remote-search.js';
 import { installShellRouter } from './shell-router.js';
 import { registerManagementTools, registerRemoteBashTool, installRemoteShellScope } from './tools.js';
 import { agentFromCreatedEvent, createNativeHttpHandler } from './http-api.js';
+import { createRequestRejection } from './browser-auth.js';
 import { installWorkspaceCleanup } from './workspace-cleanup.js';
 import { installNativeTerminalRouter } from './native-terminal-router.js';
 import { installNativeGitRouter } from './native-git-router.js';
@@ -71,7 +72,9 @@ export function apply(ctx, config = {}) {
         throw new RemoteSshError('SSH_FEATURE_UNSUPPORTED', 'DSH webServer is required for the native left sidebar plugin');
     }
     const connection = ctx.get('connection');
-    if (!connection || typeof connection.requestRejection !== 'function') {
+    const authentication = ctx.get('connection.authentication');
+    const requestRejection = connection ? createRequestRejection(connection, authentication) : undefined;
+    if (!requestRejection) {
         throw new RemoteSshError('SSH_FEATURE_UNSUPPORTED', 'DSH Connection browser session authorization is required');
     }
     const agents = new Map();
@@ -143,7 +146,7 @@ export function apply(ctx, config = {}) {
         const unregisterHttp = webServer.register({
             kind: 'prefix',
             path: '/api/remote-ssh',
-            handler: createNativeHttpHandler({ manager, workingDirectory: ctx.workingDirectory, agents, previousCwd, workspaceRegistry, requestRejection: request => connection.requestRejection(request) }),
+            handler: createNativeHttpHandler({ manager, workingDirectory: ctx.workingDirectory, agents, previousCwd, workspaceRegistry, requestRejection }),
         });
         ctx.logger.info(`remote-ssh: ready (storage ${storageDir})`);
         return () => {
