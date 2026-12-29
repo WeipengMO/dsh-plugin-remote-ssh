@@ -1,6 +1,6 @@
 # 安装、迁移与故障排查
 
-适用范围：**DSH Remote SSH v1.2.0**（包括 Notebook Viewer 和 Linux Web 目录浏览回退）。推荐通过 [npm 包](https://www.npmjs.com/package/dsh-plugin-remote-ssh) 安装；实际行为以安装版本与 DSH Host 能力为准。返回 [README](../README.md)。
+适用范围：**DSH Remote SSH v1.2.0-dsh04.1**（DSH 0.3 / 0.4 兼容，包括 Notebook Viewer 和 Linux Web 目录浏览回退）。推荐通过 [npm 包](https://www.npmjs.com/package/dsh-plugin-remote-ssh) 安装；实际行为以安装版本与 DSH Host 能力为准。返回 [README](../README.md)。
 
 ## 1. 安装 / 升级
 
