@@ -27,6 +27,7 @@ DSH 项目登记流程需要一个本机真实目录，因此插件在 `~/.dsh/r
 - 会话内主动切换可通过 `/workspace/open` 或 `remote_workspace_open` 进行；需要已存在的 Agent 会话。`/workspace/close` / `remote_workspace_close` 可恢复先前的本地工作目录。
 - 远程目录失效时，工作目录保护逻辑在可恢复的情况下通过 DSH 的真实 `workingDirectory.set()` 显式恢复，而非无提示继续操作本地文件。
 - 删除占位工作区只会尝试清理经验证的空占位目录，**不删除远端项目文件**。
+- 工作区记录在 DSH 0.3 中带 `path`，在 DSH 0.4（存储 v3）中改为 `defaultEnvironmentId` + `environments`。`workspace-cleanup.ts` 的 `resolveWorkspacePath()` 依次尝试 `path`、`resources[0].path` 与 `environments.mainDirectory(defaultEnvironmentId)`，两种结构下都能重建占位映射并在工作区删除时回收空目录。
 
 这是一种工作区路由，不是操作系统级挂载。直接使用 Windows 文件管理器打开占位目录不会显示远端源码。
 
@@ -52,6 +53,8 @@ DSH 项目登记流程需要一个本机真实目录，因此插件在 `~/.dsh/r
 ## HTTP 权限边界
 
 `src/http-api.ts` 先使用 DSH `connection.requestRejection(req)` 做会话准入，再执行同源检查、修改请求的专用请求头与 JSON 校验。不能仅凭 `webServer.register()` 就假定 API 已经完成认证；缺少 DSH `connection` 授权服务时插件应拒绝加载。
+
+会话准入由 `src/browser-auth.ts` 的 `createRequestRejection()` 统一适配 DSH 各版本：DSH 0.2 使用 `connection.requestRejection`，0.3 使用 `connection.authentication` 提供方注册表，0.4 把该子服务键改名为 `connection:authentication`（`resolveConnectionAuthentication()` 新键优先、旧键回退，最后退回 `connection` 句柄属性），并以 `connection.admit` 作为兜底。缺少可用准入方式时插件拒绝加载。
 
 Web API 可以管理 SSH 主机、选择远程路径和切换工作区，因此授权 DSH operator 仍拥有相应的远端操作能力。不要将未经保护的 DSH Host 暴露给不可信访问者。
 
