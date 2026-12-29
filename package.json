@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-remote-ssh",
-  "version": "1.2.0",
+  "version": "1.2.0-dsh04.1",
   "description": "Remote Linux workspaces for DeepSeek Harness via SSH/SFTP, with scoped Agent tools, approval-gated remote Bash, file search, Git and native terminal integration, plus an optional read-only Jupyter Notebook Viewer.",
   "type": "module",
   "main": "dist/index.js",
@@ -26,7 +26,7 @@
     "node": ">=20"
   },
   "dependencies": {
-    "@deepseek-ai/dsh-fs-patch": "0.2.2-rc.1",
+    "@deepseek-ai/dsh-fs-patch": "0.4.0-rc.1",
     "asn1": "^0.2.6",
     "balanced-match": "^4.0.4",
     "bcrypt-pbkdf": "^1.0.2",
@@ -55,7 +55,6 @@
     "client": {
       "platform": "web",
       "inject": [
-        "@deepseek-ai/dsh-client-runtime",
         "@deepseek-ai/dsh-client-ui-slots"
       ]
     }
@@ -69,10 +68,10 @@
     "settings"
   ],
   "peerDependencies": {
-    "@deepseek-ai/cordis": "*",
+    "@deepseek-ai/cordis": "~4.3.0",
     "@deepseek-ai/dsh-client-runtime": "*",
     "@deepseek-ai/dsh-client-ui-slots": "*",
-    "react": "^18.2.0"
+    "react": "^19.3.1"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/cordis": {

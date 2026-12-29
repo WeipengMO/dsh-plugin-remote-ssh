@@ -7,6 +7,43 @@ type EventData = { domain?: unknown; table?: unknown; operation?: unknown; key?:
 type Logger = { warn(message: string): void };
 type HostContext = { on(event: string, listener: (payload: unknown) => void, opts?: { global?: boolean }): unknown };
 
+/** Read the main directory of a DSH workspace record across storage generations. */
+export interface WorkspacePathRecord extends Record<string, unknown> {
+  path?: unknown;
+  defaultEnvironmentId?: unknown;
+  resources?: unknown;
+}
+export interface WorkspacePathSource {
+  environments?: { mainDirectory?: (id: string) => string };
+}
+
+/**
+ * DSH 0.3 stores a workspace as `{ id, path, ... }`. DSH 0.4 moves the path
+ * into the workspace's default environment (`environments.mainDirectory`), so
+ * a v3 record has no `path` at all. Accept either shape, and never throw:
+ * a record whose directory cannot be resolved is simply skipped by cleanup.
+ */
+export function resolveWorkspacePath(
+  record: WorkspacePathRecord | undefined,
+  source?: WorkspacePathSource,
+): string | undefined {
+  if (!record || typeof record !== 'object') return undefined;
+  if (typeof record.path === 'string' && record.path.length > 0) return record.path;
+  const resources = record.resources;
+  if (Array.isArray(resources)) {
+    const first = resources[0] as { path?: unknown } | undefined;
+    if (first && typeof first.path === 'string' && first.path.length > 0) return first.path;
+  }
+  const environmentId = typeof record.defaultEnvironmentId === 'string' ? record.defaultEnvironmentId : '';
+  if (environmentId && typeof source?.environments?.mainDirectory === 'function') {
+    try {
+      const directory = source.environments.mainDirectory(environmentId);
+      if (typeof directory === 'string' && directory.length > 0) return directory;
+    } catch { /* An environment that no longer exists cannot own a placeholder. */ }
+  }
+  return undefined;
+}
+
 /**
  * Track DSH workspace ID -> remote placeholder token across host restarts.
  * Workspace deletion events only carry an ID, not the deleted record's path.
@@ -18,7 +55,13 @@ export function installWorkspaceCleanup(
   manager: Pick<RemoteSshManager, 'workspaceByToken' | 'forgetWorkspace'>,
   storageDir: string,
   logger: Logger,
-  options: { root?: string; unlinkEmpty?: (p: string) => void; registered?: () => Array<{ id: string; path: string }> } = {},
+  options: {
+    root?: string;
+    unlinkEmpty?: (p: string) => void;
+    registered?: () => Array<{ id: string; path: string }>;
+    /** Live DSH registry used to resolve v3 workspace paths (defaultEnvironmentId). */
+    registry?: () => WorkspacePathSource | undefined;
+  } = {},
 ): { dispose(): void; mappings(): Map<string, string> } {
   const root = path.resolve(options.root ?? workspacePlaceholderRoot());
   const stateFile = path.join(storageDir, 'placeholder-workspace-ids.json');
@@ -77,8 +120,8 @@ export function installWorkspaceCleanup(
       const outer = event.value ?? event.record;
       const candidate = outer && typeof outer === 'object' && 'value' in outer
         ? (outer as { value: unknown }).value : outer;
-      const target = candidate && typeof candidate === 'object' && 'path' in candidate
-        ? (candidate as { path: unknown }).path : undefined;
+      // v2 records carry `path`; v3 records keep it in the default environment.
+      const target = resolveWorkspacePath(candidate as WorkspacePathRecord, options.registry?.());
       if (typeof target !== 'string') return;
       const valid = managedPath(target);
       if (!valid) return;

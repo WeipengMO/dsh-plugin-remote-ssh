@@ -6,7 +6,7 @@
 import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { getNotebookManager } from './notebook-runtime.js';
-import { createRequestRejection } from './browser-auth.js';
+import { createRequestRejection, resolveConnectionAuthentication } from './browser-auth.js';
 
 export const name = 'remote-ssh-notebook';
 export const inject = ['webServer', 'connection'];
@@ -134,7 +134,7 @@ export function apply(ctx: NotebookHost): void {
   const connection = ctx.get('connection') as
     | Parameters<typeof createRequestRejection>[0]
     | undefined;
-  const authentication = ctx.get('connection.authentication') as Parameters<typeof createRequestRejection>[1];
+  const authentication = resolveConnectionAuthentication(ctx) as Parameters<typeof createRequestRejection>[1];
   const requestRejection = connection ? createRequestRejection(connection, authentication) : undefined;
   if (!webServer?.register || !requestRejection) {
     throw failure(501, 'Notebook Viewer requires DSH webServer and signed-cookie connection services');

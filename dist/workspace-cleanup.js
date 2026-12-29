@@ -2,6 +2,34 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { workspacePlaceholderRoot } from './paths.js';
 /**
+ * DSH 0.3 stores a workspace as `{ id, path, ... }`. DSH 0.4 moves the path
+ * into the workspace's default environment (`environments.mainDirectory`), so
+ * a v3 record has no `path` at all. Accept either shape, and never throw:
+ * a record whose directory cannot be resolved is simply skipped by cleanup.
+ */
+export function resolveWorkspacePath(record, source) {
+    if (!record || typeof record !== 'object')
+        return undefined;
+    if (typeof record.path === 'string' && record.path.length > 0)
+        return record.path;
+    const resources = record.resources;
+    if (Array.isArray(resources)) {
+        const first = resources[0];
+        if (first && typeof first.path === 'string' && first.path.length > 0)
+            return first.path;
+    }
+    const environmentId = typeof record.defaultEnvironmentId === 'string' ? record.defaultEnvironmentId : '';
+    if (environmentId && typeof source?.environments?.mainDirectory === 'function') {
+        try {
+            const directory = source.environments.mainDirectory(environmentId);
+            if (typeof directory === 'string' && directory.length > 0)
+                return directory;
+        }
+        catch { /* An environment that no longer exists cannot own a placeholder. */ }
+    }
+    return undefined;
+}
+/**
  * Track DSH workspace ID -> remote placeholder token across host restarts.
  * Workspace deletion events only carry an ID, not the deleted record's path.
  * Do not recursively remove anything: the placeholder must be empty, a direct
@@ -80,8 +108,8 @@ export function installWorkspaceCleanup(ctx, manager, storageDir, logger, option
             const outer = event.value ?? event.record;
             const candidate = outer && typeof outer === 'object' && 'value' in outer
                 ? outer.value : outer;
-            const target = candidate && typeof candidate === 'object' && 'path' in candidate
-                ? candidate.path : undefined;
+            // v2 records carry `path`; v3 records keep it in the default environment.
+            const target = resolveWorkspacePath(candidate, options.registry?.());
             if (typeof target !== 'string')
                 return;
             const valid = managedPath(target);

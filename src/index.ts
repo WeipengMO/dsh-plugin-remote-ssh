@@ -9,9 +9,9 @@ import { installRemoteSearchShadow } from './remote-search.js';
 import { installShellRouter } from './shell-router.js';
 import { registerManagementTools, registerRemoteBashTool, installRemoteShellScope } from './tools.js';
 import { agentFromCreatedEvent, createNativeHttpHandler, type AgentRef } from './http-api.js';
-import { createRequestRejection } from './browser-auth.js';
+import { createRequestRejection, resolveConnectionAuthentication } from './browser-auth.js';
 import type { WorkspaceRegistry } from './workspace-registration.js';
-import { installWorkspaceCleanup } from './workspace-cleanup.js';
+import { installWorkspaceCleanup, resolveWorkspacePath } from './workspace-cleanup.js';
 import { installNativeTerminalRouter } from './native-terminal-router.js';
 import { installNativeGitRouter } from './native-git-router.js';
 import { attachNotebookManager } from './notebook-runtime.js';
@@ -99,7 +99,7 @@ export function apply(ctx: PluginContext, config: Config = {}): void {
     throw new RemoteSshError('SSH_FEATURE_UNSUPPORTED', 'DSH webServer is required for the native left sidebar plugin');
   }
   const connection = ctx.get('connection') as Parameters<typeof createRequestRejection>[0] | undefined;
-  const authentication = ctx.get('connection.authentication') as Parameters<typeof createRequestRejection>[1];
+  const authentication = resolveConnectionAuthentication(ctx) as Parameters<typeof createRequestRejection>[1];
   const requestRejection = connection ? createRequestRejection(connection, authentication) : undefined;
   if (!requestRejection) {
     throw new RemoteSshError('SSH_FEATURE_UNSUPPORTED', 'DSH Connection browser session authorization is required');
@@ -136,11 +136,20 @@ export function apply(ctx: PluginContext, config: Config = {}): void {
   ctx.effect(() => {
     const detachNotebookManager = attachNotebookManager(manager);
     const workspaceCleanup = installWorkspaceCleanup(ctx, manager, storageDir, ctx.logger, {
+      registry: () => ctx.get('workspaceRegistry') as Parameters<typeof resolveWorkspacePath>[1],
       registered: () => {
         const registry = ctx.get('workspaceRegistry') as
-          | { list?: () => Array<{ id: string; path: string }> }
+          | {
+              list?: () => Array<Record<string, unknown>>;
+              environments?: { mainDirectory?: (id: string) => string };
+            }
           | undefined;
-        return typeof registry?.list === 'function' ? registry.list() : [];
+        if (typeof registry?.list !== 'function') return [];
+        return registry.list().flatMap(item => {
+          const id = typeof item?.id === 'string' ? item.id : '';
+          const path = resolveWorkspacePath(item, registry);
+          return id && path ? [{ id, path }] : [];
+        });
       },
     });
     const fsHandle = installFsRouter(ctx as unknown as { fs: Record<string, unknown>; effect?: (fn: () => () => void) => void }, manager);

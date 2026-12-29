@@ -29,5 +29,17 @@ export interface AuthenticationLike {
         peer?: unknown;
     };
 }
+/**
+ * Resolve the credential-verifier sub-service of DSH Connection.
+ *
+ * DSH 0.3 names this associated service `connection.authentication`
+ * (Cordis dotted key); DSH 0.4 renames it to `connection:authentication`
+ * (colon key) while keeping the dotted property access on the handle.
+ * Look up the new key first and fall back to the old one (and then to the
+ * handle's own property) so one build runs on both generations.
+ */
+export declare function resolveConnectionAuthentication(ctx: {
+    get(name: string): unknown;
+}): AuthenticationLike | undefined;
 /** Build a rejection check for the Connection services present on this runtime. */
 export declare function createRequestRejection(connection: ConnectionLike, authentication?: AuthenticationLike): RequestRejection | undefined;

@@ -228,11 +228,22 @@ test('ssh config resolution honours aliases, first-value-wins and stored overrid
 
   // ssh-agent is on by default but can be disabled explicitly. It is a real
   // setting consumed by SshConnection.authCandidates(), not just stored state.
-  assert.equal(resolveSshConfig({ host: 'example.com', useSshConfig: false }).useAgent, true);
-  assert.equal(resolveSshConfig({ host: 'example.com', useSshConfig: false, useAgent: false }).useAgent, false);
-  assert.equal(resolveSshConfig({ host: 'example.com', useSshConfig: false, useAgent: true }).useAgent, true);
-  assert.equal(resolveSshConfig({ host: 'example.com', useSshConfig: false, identityAgent: 'none' }).identityAgent, undefined);
-  assert.equal(resolveSshConfig({ host: 'example.com', useSshConfig: false, identityAgent: '~/.ssh/agent.sock' }).identityAgent, path.normalize(path.join(os.homedir(), '.ssh', 'agent.sock')));
+  // The default identity agent comes from SSH_AUTH_SOCK when the test machine
+  // has one; pin the variable so the expectations hold in either environment.
+  const previousAuthSock = process.env.SSH_AUTH_SOCK;
+  delete process.env.SSH_AUTH_SOCK;
+  try {
+    assert.equal(resolveSshConfig({ host: 'example.com', useSshConfig: false }).useAgent, true);
+    assert.equal(resolveSshConfig({ host: 'example.com', useSshConfig: false, useAgent: false }).useAgent, false);
+    assert.equal(resolveSshConfig({ host: 'example.com', useSshConfig: false, useAgent: true }).useAgent, true);
+    assert.equal(resolveSshConfig({ host: 'example.com', useSshConfig: false, identityAgent: 'none' }).identityAgent, undefined);
+    assert.equal(resolveSshConfig({ host: 'example.com', useSshConfig: false, identityAgent: '~/.ssh/agent.sock' }).identityAgent, path.normalize(path.join(os.homedir(), '.ssh', 'agent.sock')));
+    process.env.SSH_AUTH_SOCK = '/tmp/dsh-remote-ssh-agent.sock';
+    assert.equal(resolveSshConfig({ host: 'example.com', useSshConfig: false }).identityAgent, '/tmp/dsh-remote-ssh-agent.sock');
+  } finally {
+    if (previousAuthSock === undefined) delete process.env.SSH_AUTH_SOCK;
+    else process.env.SSH_AUTH_SOCK = previousAuthSock;
+  }
 });
 
 test('host pattern matching supports wildcards and negation', () => {

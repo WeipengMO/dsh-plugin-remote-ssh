@@ -94,3 +94,59 @@ test('existing DSH workspaces are tracked even when created before the cleanup h
   assert.equal(fs.existsSync(target), false);
   assert.deepEqual(forgotten, ['wcccccccccccccccc']);
 });
+
+test('DSH 0.4 workspace v3 records resolve their path from the default environment', t => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'remote-ssh-cleanup-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const root = path.join(tmp, 'placeholders');
+  const token = 'wdddddddddddddddd', target = path.join(root, token);
+  fs.mkdirSync(target, { recursive: true });
+  const forgotten = [];
+  const registry = {
+    environments: { mainDirectory: id => (id === 'env-1' ? target : (() => { throw new Error('unknown'); })()) },
+  };
+  const ctx = { on(_name, fn) { this.fn = fn; } };
+  const cleanup = installWorkspaceCleanup(ctx, {
+    workspaceByToken() { return {}; }, forgetWorkspace(value) { forgotten.push(value); },
+  }, path.join(tmp, 'state'), { warn() {} }, {
+    root,
+    registry: () => registry,
+    // v3 record: the gateway uses defaultEnvironmentId, not path.
+    registered: () => [{ id: 'ws-v3', path: registry.environments.mainDirectory('env-1') }],
+  });
+  assert.equal(cleanup.mappings().get('ws-v3'), target);
+  // A v3 put event carries no `path`; it must still not break or clear the mapping.
+  ctx.fn({ domain: 'workspace', table: 'workspaces', key: 'ws-v3', operation: 'put',
+    value: { defaultEnvironmentId: 'env-1', title: 'remote', sessionIds: [] } });
+  assert.equal(cleanup.mappings().get('ws-v3'), target);
+  ctx.fn({ domain: 'workspace', table: 'workspaces', key: 'ws-v3', operation: 'deleted' });
+  assert.equal(fs.existsSync(target), false);
+  assert.deepEqual(forgotten, [token]);
+  cleanup.dispose();
+});
+
+test('resolveWorkspacePath accepts v2 path and v3 environment records', async () => {
+  const { resolveWorkspacePath } = await import('../dist/workspace-cleanup.js');
+  assert.equal(resolveWorkspacePath({ path: '/v2/path' }), '/v2/path');
+  assert.equal(resolveWorkspacePath({ defaultEnvironmentId: 'env-1' }, {
+    environments: { mainDirectory: id => (id === 'env-1' ? '/v3/path' : '') },
+  }), '/v3/path');
+  assert.equal(resolveWorkspacePath({ defaultEnvironmentId: 'env-1' }, {
+    environments: { mainDirectory() { throw new Error('gone'); } },
+  }), undefined);
+  assert.equal(resolveWorkspacePath({}, {}), undefined);
+});
+
+test('browser admission resolves DSH 0.4 connection:authentication before the dotted key', async () => {
+  const { resolveConnectionAuthentication, createRequestRejection } = await import('../dist/browser-auth.js');
+  const modern = { authenticate: () => ({ peer: { id: 'peer-1' } }) };
+  const legacy = { authenticate: () => ({ rejection: 401 }) };
+  const ctx04 = { get: key => (key === 'connection:authentication' ? modern : key === 'connection.authentication' ? legacy : undefined) };
+  assert.equal(resolveConnectionAuthentication(ctx04), modern);
+  const ctx03 = { get: key => (key === 'connection.authentication' ? legacy : undefined) };
+  assert.equal(resolveConnectionAuthentication(ctx03), legacy);
+  const ctxHandleOnly = { get: key => (key === 'connection' ? { authentication: modern } : undefined) };
+  assert.equal(resolveConnectionAuthentication(ctxHandleOnly), modern);
+  assert.equal(createRequestRejection({}, modern)({ url: '/', method: 'GET', headers: {} }), undefined);
+  assert.equal(createRequestRejection({}, legacy)({ url: '/', method: 'GET', headers: {} }), 401);
+});

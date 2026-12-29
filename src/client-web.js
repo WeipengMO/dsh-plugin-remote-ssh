@@ -862,7 +862,15 @@ window.__ModuleLoader__.load({
         id: 'remote-ssh',
         order: 40,
         label: () => 'Remote SSH',
-        inject: () => ({ createWorkspace: (localPath) => ctx.workspaces.create(localPath) }),
+        // DSH's client Workspaces API takes a payload ({ path }), not a bare string.
+        // Accept either spelling so a host-side change cannot silently drop the path.
+        inject: () => ({
+          createWorkspace: localPath => {
+            const workspaces = ctx.workspaces;
+            if (!workspaces || typeof workspaces.create !== 'function') return Promise.reject(new Error('DSH 工作区注册服务不可用'));
+            return workspaces.create({ path: localPath });
+          },
+        }),
       }, RemoteSSHSettings));
       // DSH's official keyed Settings navigation-icon slot. The id must
       // match settings.section; the shell owns selection, button and label.
@@ -871,8 +879,10 @@ window.__ModuleLoader__.load({
       }, ({ size = 16 }) => h(Icon, { name: 'terminal', size })));
       // DSH's own project creation and workspace selector consume these slots.
       // Priority -2 beats the stock picker (-0) and @dsh-ssh/dsh-ssh (-1).
-      // Keeping both slots consistent avoids selecting the remote folder in
-      // one flow only to fall back to a local folder in the other.
+      // Keep every directory-flow slot consistent: 0.3 has three holes
+      // (conversation hero, sidebar, workspace.picker); 0.4 adds a fourth
+      // (workspace.dialogs.directoryFlow, the Edit workspace dialog's
+      // "Add folder"). Missing a hole lets the stock local picker render there.
       // DSH's native local chooser lives on uiWorkspace, NOT workspaces.
       // On Windows/Electron prefer the desktop bridge as the official
       // ui-directory-picker-native plugin does; never call the absent
@@ -888,15 +898,19 @@ window.__ModuleLoader__.load({
         listLocalDirectory: (directory, signal) => ctx.uiWorkspace.listDirectory(directory, signal),
         createLocalDirectory: (directory, name) => ctx.uiWorkspace.createDirectory(directory, name),
       });
-      ctx.slots.inject('conversation.hero.workspace.directoryFlow', () =>
-        ctx.slots.inject('sidebar.workspaces.directoryFlow', function* () {
-          yield ctx.slots.register({
-            name: 'conversation.hero.workspace.directoryFlow', priority: -2, inject: injectFlow,
-          }, RemoteProjectDirectoryFlow);
-          yield ctx.slots.register({
-            name: 'sidebar.workspaces.directoryFlow', priority: -2, inject: injectFlow,
-          }, RemoteProjectDirectoryFlow);
-        }));
+      const directoryFlowSlots = [
+        'conversation.hero.workspace.directoryFlow',
+        'sidebar.workspaces.directoryFlow',
+        'workspace.picker.directoryFlow',
+        'workspace.dialogs.directoryFlow',
+      ];
+      for (const slotName of directoryFlowSlots) {
+        // Each hole is injected independently: a slot that a given DSH version
+        // does not declare simply never fires, it never blocks the others.
+        ctx.slots.inject(slotName, () => ctx.slots.register({
+          name: slotName, priority: -2, inject: injectFlow,
+        }, RemoteProjectDirectoryFlow));
+      }
       registerNotebookPreview(ctx);
     }
     exports.apply = apply;

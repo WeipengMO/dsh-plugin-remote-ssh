@@ -1,5 +1,18 @@
 # Changelog
 
+## v1.2.0-dsh04.1 — 2026-12-29
+
+### Fixed — DSH 0.4 compatibility
+- DSH 0.4 renamed the Connection credential sub-service key to `connection:authentication`; browser admission now resolves `connection:authentication` first and falls back to `connection.authentication` (and the handle property), so the sidebar, Notebook Viewer and management routes keep working on 0.4, 0.3 and older hosts.
+- DSH 0.4 workspace storage v3 no longer stores `Workspace.path` (the directory lives in the workspace's default environment). Remote placeholder reconciliation and cleanup now resolve the directory from `path`, `environments.mainDirectory(defaultEnvironmentId)` or `resources[0].path`, so empty placeholder cleanup still works after a restart on 0.4.
+- Remote directory selection now also fills DSH 0.4's `workspace.dialogs.directoryFlow` (**Edit workspace → Add folder**) and the `workspace.picker.directoryFlow` hole, so every directory-flow surface offers the SSH picker instead of falling back to the local chooser.
+- `ctx.workspaces.create` is called with DSH's `{ path }` payload (the string shorthand was a latent client bug on both 0.3 and 0.4).
+- Client `dsh.client.inject` no longer lists the non-existent `@deepseek-ai/dsh-client-runtime` package; peers now match the DSH 0.4 runtime (`@deepseek-ai/cordis ~4.3.0`, `react ^19.3.1`).
+
+### Changed
+- Runtime dependency `@deepseek-ai/dsh-fs-patch` bumped from `0.2.2-rc.1` to `0.4.0-rc.1` (its `applyHunks` signature is unchanged).
+- Verified on DSH 0.4.0-rc.1: config composition, host mount, `/api/remote-ssh/*` routes, Notebook routes, client bundle and the native terminal/Git subprocess routers all work without plugin warnings. The 0.3-compatible fallbacks remain in place.
+
 ## v1.2.0-notebook.6 — 2026-12-15
 
 ### Fixed

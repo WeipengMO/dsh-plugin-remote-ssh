@@ -247,7 +247,7 @@ export function resolveSshConfig(stored: HostRecordForConfig): EffectiveSshConfi
     if (trimmed.toLowerCase() === 'none') identityAgent = undefined;
     else if (trimmed.toLowerCase() !== 'ssh_auth_sock') identityAgent = expandUserPath(trimmed);
   }
-  if (identityAgent === undefined && process.env.SSH_AUTH_SOCK !== undefined) identityAgent = process.env.SSH_AUTH_SOCK;
+  if (identityAgent === undefined && process.env.SSH_AUTH_SOCK !== undefined && process.env.SSH_AUTH_SOCK !== '') identityAgent = process.env.SSH_AUTH_SOCK;
 
   const proxyJump = collected.get('proxyjump');
   const proxyCommand = collected.get('proxycommand');

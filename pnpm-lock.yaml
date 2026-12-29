@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@deepseek-ai/dsh-fs-patch':
-        specifier: 0.2.2-rc.1
-        version: 0.2.2-rc.1
+        specifier: 0.4.0-rc.1
+        version: 0.4.0-rc.1
       asn1:
         specifier: ^0.2.6
         version: 0.2.6
@@ -45,10 +45,10 @@ importers:
 
 packages:
 
-  '@deepseek-ai/dsh-fs-patch@0.2.2-rc.1':
-    resolution: {integrity: sha512-I9uMZxHl+aB5zHzb4Je8PIT32+BMco6iC6nn0tMGa5SvfwPt8WO0Bj/HZIVqOhZIhVVtNL3aiA6YL/vxPB8dPg==}
+  '@deepseek-ai/dsh-fs-patch@0.4.0-rc.1':
+    resolution: {integrity: sha512-5EMIBHUvqBPAYblS5elJaR5Gdcw2xM/f+URcDLQGGrh1719fgP+MmQzC4TdJW8+XR6QwesGKsI2t8H4MSPXtJw==}
     peerDependencies:
-      '@deepseek-ai/cordis': ~4.1.0
+      '@deepseek-ai/cordis': ~4.3.0
 
   '@types/node@18.19.130':
     resolution: {integrity: sha512-GRaXQx6jGfL8sKfaIDD6OupbIHBr9jv7Jnaml9tB7l4v068PAOXqfcujMMo5PhbIs6ggR1XODELqahT2R8v0fg==}
@@ -96,7 +96,7 @@ packages:
 
 snapshots:
 
-  '@deepseek-ai/dsh-fs-patch@0.2.2-rc.1': {}
+  '@deepseek-ai/dsh-fs-patch@0.4.0-rc.1': {}
 
   '@types/node@18.19.130':
     dependencies:
